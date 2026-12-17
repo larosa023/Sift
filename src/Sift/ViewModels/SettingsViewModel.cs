@@ -307,6 +307,44 @@ public sealed class SettingsViewModel : ObservableObject
     public bool FastScan { get => _s.FastScan; set { _s.FastScan = value; Save(); } }
     public bool RememberScans { get => _s.RememberScans; set { _s.RememberScans = value; Save(); if (!value) { Snapshots.DeleteAll(); Raise(nameof(SavedScansText)); } } }
     public bool IsElevated { get; } = Native.IsElevated();
+    public int EmptyFolderMinAgeDays { get => _s.EmptyFolderMinAgeDays; set { _s.EmptyFolderMinAgeDays = value; Save(); } }
+
+    /// <summary>The optional notification-area helper. Turning it on also starts it with Windows; off stops both.</summary>
+    public bool LowSpaceWarning
+    {
+        get => _s.LowSpaceWarning;
+        set
+        {
+            _s.LowSpaceWarning = value;
+            Save();
+            try { LowSpace.Sync(_s); } catch { /* ignore */ }
+            Raise(nameof(LowSpaceStatus));
+        }
+    }
+    public int LowSpaceLimitGB { get => _s.LowSpaceLimitGB; set { _s.LowSpaceLimitGB = value; Save(); Raise(nameof(LowSpaceStatus)); } }
+    public IReadOnlyList<Choice<int>> LowSpaceChoices { get; } = new[]
+    {
+        new Choice<int>("5 GB", 5), new Choice<int>("10 GB", 10), new Choice<int>("20 GB", 20),
+        new Choice<int>("50 GB", 50), new Choice<int>("100 GB", 100),
+    };
+    public string LowSpaceStatus
+    {
+        get
+        {
+            var low = LowSpace.LowDrives((long)_s.LowSpaceLimitGB << 30);
+            return low.Count == 0
+                ? $"Right now every drive has more than {_s.LowSpaceLimitGB} GB free."
+                : "Right now below the limit: " + string.Join(", ", low.Select(d => $"{d.Name} ({Format.Bytes(d.Free)} free)")) + ".";
+        }
+    }
+
+    /// <summary>The helper's own "Turn off" was used while this window was open.</summary>
+    public void LowSpaceTurnedOffElsewhere()
+    {
+        _s.LowSpaceWarning = false;
+        _s.Save();
+        Raise(nameof(LowSpaceWarning), nameof(LowSpaceStatus));
+    }
 
     public bool ExplorerMenuEnabled
     {

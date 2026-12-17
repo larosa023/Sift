@@ -147,11 +147,13 @@ public sealed class CleanupViewModel : ObservableObject
         {
             new CacheFinder(),
             new WindowsExtrasFinder(),
+            new CompressFinder(),
             new GameFinder(),
             new LargeOldFilesFinder(),
             new DuplicateFinder(),
             new StaleDownloadsFinder(),
             new LeftoverFinder(),
+            new TidyFinder(),
         }.Select(f => new FinderViewModel(f, Ctx)));
         foreach (var f in Finders) f.PropertyChanged += (_, e) => { if (e.PropertyName is nameof(FinderViewModel.TotalSize) or nameof(FinderViewModel.IsRunning)) RaiseSummary(); };
         _selected = Finders[0];
@@ -210,7 +212,6 @@ public sealed class CleanupViewModel : ObservableObject
 
     public async Task RunAllAsync()
     {
-        // Run independent checks side by side; duplicates last since it reads file contents.
         // Independent checks side by side; duplicates last since it reads file contents.
         var first = Finders.Where(f => f.Id != "duplicates" && (!f.NeedsScan || HasScan)).Select(f => f.RunAsync()).ToList();
         await Task.WhenAll(first);
@@ -238,6 +239,9 @@ public sealed class CleanupViewModel : ObservableObject
                 CommandArgs = i.CommandArgs,
                 CommandElevated = i.CommandElevated,
                 CommandFrees = i.CommandFrees,
+                CommandTimeoutMinutes = i.CommandTimeoutMinutes,
+                ConfirmNote = i.ConfirmNote,
+                SizeUnknown = i.SizeUnknown,
                 Risk = i.Risk,
                 Origin = i,
             });

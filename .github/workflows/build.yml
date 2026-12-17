@@ -40,11 +40,11 @@ jobs:
 
       - name: Smoke test (launch, scan, run checks, recycle, update check)
         shell: pwsh
-        timeout-minutes: 10
+        timeout-minutes: 13
         run: |
           $log = Join-Path $env:RUNNER_TEMP 'smoke.log'
           $p = Start-Process out/Sift.exe -ArgumentList '--smoke', '"C:\Program Files\dotnet"', "`"$log`"" -PassThru
-          if (-not $p.WaitForExit(480000)) { $p.Kill(); Write-Host 'Timed out' }
+          if (-not $p.WaitForExit(660000)) { $p.Kill(); Write-Host 'Timed out' }
           if (Test-Path $log) { Get-Content $log }
           $crash = Join-Path $env:LOCALAPPDATA 'Sift\crash.log'
           if (Test-Path $crash) { Write-Host '--- crash.log ---'; Get-Content $crash }
@@ -66,6 +66,26 @@ jobs:
           if (-not $first.WaitForExit(20000)) { $first.Kill(); throw 'Sift did not close on --quit' }
           if ($quit.ExitCode -ne 0) { throw '--quit reported a failure' }
           Write-Host 'Single instance OK'
+
+      - name: Low-space warning helper starts, stays light and closes on --quit
+        shell: pwsh
+        timeout-minutes: 3
+        run: |
+          $exe = (Resolve-Path out/Sift.exe).Path
+          # Off by default: a plain --tray exits straight away.
+          $off = Start-Process $exe -ArgumentList '--tray' -PassThru
+          if (-not $off.WaitForExit(20000)) { $off.Kill(); throw '--tray kept running while the setting is off' }
+          $tray = Start-Process $exe -ArgumentList '--tray', '--always' -PassThru
+          Start-Sleep -Seconds 10
+          if ($tray.HasExited) { throw "The tray helper exited early ($($tray.ExitCode))" }
+          $tray.Refresh()
+          Write-Host ("tray helper working set: {0:N0} MB, private: {1:N0} MB" -f ($tray.WorkingSet64 / 1MB), ($tray.PrivateMemorySize64 / 1MB))
+          $again = Start-Process $exe -ArgumentList '--tray', '--always' -PassThru
+          if (-not $again.WaitForExit(20000)) { $again.Kill(); throw 'A second tray helper did not exit' }
+          if ($tray.HasExited) { throw 'The first tray helper exited when a second one started' }
+          $quit = Start-Process $exe -ArgumentList '--quit' -PassThru -Wait
+          if (-not $tray.WaitForExit(20000)) { $tray.Kill(); throw 'The tray helper did not close on --quit' }
+          Write-Host 'Tray helper OK'
 
       - name: Upload screenshots
         if: always()

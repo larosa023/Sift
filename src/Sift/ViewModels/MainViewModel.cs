@@ -81,15 +81,37 @@ public sealed class MainViewModel : ObservableObject
     public bool HasReviewBadge => Review.PendingCount > 0;
 
     /// <param name="path">A folder to scan straight away (from the command line or Explorer), or null.</param>
-    public async void OnStartup(string? path = null)
+    /// <param name="changes">Show what changed since the last scan (from the low-space warning).</param>
+    public async void OnStartup(string? path = null, bool changes = false)
     {
-        if (path is not null) _ = Overview.ScanAsync(path);
+        if (path is not null && changes) ShowChanges(path);
+        else if (path is not null) _ = Overview.ScanAsync(path);
         else await Overview.RestoreLastAsync();
         if (Settings.AutoCheckUpdates)
         {
             await Task.Delay(TimeSpan.FromSeconds(4));
             await Update.CheckAsync(manual: false);
         }
+    }
+
+    /// <summary>Scans a drive or folder and opens the Changes view against the previous scan, when there is one.</summary>
+    public async void ShowChanges(string path)
+    {
+        CurrentPage = Page.Overview;
+        if (Overview.IsScanning)
+        {
+            Toast = "Sift is already scanning; Changes opens when the scan finishes.";
+            while (Overview.IsScanning) await Task.Delay(500);
+        }
+        else await Overview.ScanAsync(path);
+        if (Overview.Root is null) return; // cancelled or failed: the Overview says why
+
+        // The previous scan is loaded just after the new one is saved.
+        for (int i = 0; i < 40 && !Overview.HasCompare; i++) await Task.Delay(250);
+        if (Overview.HasCompare) Overview.Mode = ListMode.Changes;
+        else Toast = Settings.RememberScans
+            ? $"This is Sift's first scan of {path}, so there's nothing to compare yet. Next time Sift can show what changed."
+            : "Turn on \"Remember scans\" in Settings so Sift can show what changed next time.";
     }
 
     private void RestartAsAdmin()

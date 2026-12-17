@@ -84,7 +84,7 @@ public static class RecycleBin
     }
 
     /// <summary>Runs a Windows command, elevating if asked and not already elevated. Returns (ok, message).</summary>
-    public static async Task<(bool Ok, string Message)> RunCommandAsync(string exe, string? args, bool elevated)
+    public static async Task<(bool Ok, string Message)> RunCommandAsync(string exe, string? args, bool elevated, TimeSpan? timeout = null, bool anyExitCode = false)
     {
         try
         {
@@ -98,9 +98,9 @@ public static class RecycleBin
             };
             using var p = Process.Start(psi);
             if (p is null) return (false, "Couldn't start " + exe);
-            using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(5));
-            await p.WaitForExitAsync(timeout.Token);
-            return p.ExitCode == 0 ? (true, "Done") : (false, $"{exe} exited with code {p.ExitCode}");
+            using var cts = new CancellationTokenSource(timeout ?? TimeSpan.FromMinutes(5));
+            await p.WaitForExitAsync(cts.Token);
+            return anyExitCode || p.ExitCode == 0 ? (true, "Done") : (false, $"{exe} exited with code {p.ExitCode}");
         }
         catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223)
         {

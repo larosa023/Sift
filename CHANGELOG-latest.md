@@ -1,31 +1,11 @@
-## Sift 1.2
-
-### Faster
-- **Fast scan.** Run Sift as administrator and it reads the drive's file table directly instead of opening every folder. A whole drive with over a million files scans in a few seconds, and folders Windows normally won't list (like System Volume Information) are counted too. Results match the normal scan exactly; if fast scan isn't possible, Sift falls back on its own.
-- **Opens instantly.** Your last scan is saved and shown the moment Sift starts, with a note saying how old it is. Press F5 for fresh results.
-- **Quicker start-up** (precompiled code), and **duplicate checks remember file hashes**, so running them again only reads files that changed.
+## Sift 1.3
 
 ### New
-- **What changed since last time.** A new *Changes* view shows which folders and files grew, shrank, appeared or disappeared since the previous scan, and sizes in the list show +/− next to them.
-- **File types view.** Space used by every extension (.mp4, .iso, .psd…). Double-click one to list its biggest files.
-- **Search everywhere below a folder**, with wildcards: `*.mkv`, `IMG_20??*`.
-- **Colour the map by age** to spot what hasn't been touched in years.
-- **Windows extras** cleanup check: the hibernation file (turn hibernation off in one step), a previous Windows installation and upgrade leftovers (handed to Windows' own Storage settings), and crash dumps.
-- **Large old files** cleanup check: big files untouched for a year, outside Windows, program folders and game libraries.
-- **More leftovers found:** NVIDIA and AMD driver installers, Steam's unfinished downloads and temp files, the Epic launcher cache.
-- **Undo** (Ctrl+Z) puts everything the last cleanup sent to the Recycle Bin back where it was.
-- **"Analyze with Sift"** on the right-click menu of folders and drives in File Explorer (turn it on in Settings).
-
-### Themes
-- Sift now uses **the same 14 themes as Hangar** and the rest of the suite, plus Mocha and High contrast.
-- **Match Hangar** follows Hangar's theme and accent and changes the moment you change them in Hangar.
-- **Custom theme files** in Hangar's format load from Sift's and Hangar's themes folders.
-- Accent colours: the theme's own, your Windows accent, Hangar's swatches, or any colour you type in.
+- **Compress instead of delete.** A new *Compress big folders* check finds games and apps that Windows' own compression (LZX) would make noticeably smaller, and estimates the space saved before you start. Nothing is deleted and the games and apps still work the same. Folders full of already-compressed files (videos, archives) aren't offered, and programs running from a folder are pointed out. **Undo** puts compressed folders back to normal, and folders that are already compressed can be put back from the same list.
+- **Low-space warning** (off unless you turn it on in Settings). A small Sift icon next to the clock checks every 10 minutes and warns when a drive has less free space than the limit you choose (5 to 100 GB). Click the notification to open Sift on that drive's Changes, so you can see what filled it. It starts with Windows only while it's on, and uses very little memory. Right-click the icon to check now or turn it off.
+- **Windows components and restore points.** Windows extras now offers Windows' own cleanup of old component versions left by updates (WinSxS), and deleting older System Restore points. Your newest restore point is always kept, and the confirmation says which one.
+- **Empty folders & broken shortcuts.** A new check finds folders with nothing in them and shortcuts whose target is gone, in your own folders, Start menu and desktop. Windows, program folders and AppData are left alone, because empty folders there are normal. Empty folders newer than 30 days are skipped (change it in Settings).
 
 ### Refinements
-- Opening Sift again brings the running window forward (and scans the folder you passed it) instead of starting a second copy. `--quit` closes it gracefully and `--uninstall` removes its settings, for Hangar.
-- Long paths in the folder bar collapse to *root › … › last three*.
-- The list panel remembers its width; the folder list's columns fit without cutting off.
-- Review shows what each cleanup did on its own line, with the Undo button next to it.
-- Clearer confirmation text for every kind of cleanup action.
-- The crash log stays small.
+- When a Windows tool frees space (like turning off hibernation or cleaning up components), Review shows how much was actually freed.
+- Items whose size Windows can't tell in advance show "Unknown" rather than a guess.

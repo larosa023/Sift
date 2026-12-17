@@ -160,6 +160,7 @@ public sealed class Updater
     {
         var current = Environment.ProcessPath ?? throw new InvalidOperationException("Can't locate Sift.exe");
         var old = current + ".old";
+        LowSpace.Stop(); // the low-space helper runs from this same exe; it starts again from the new one
         try
         {
             TryDelete(old);

@@ -9,6 +9,7 @@ Sift scans a drive in seconds and shows where the space went as an interactive t
 - **Leftover app folders** — folders in Program Files, ProgramData and AppData that don't belong to any installed app
 - **Oversized caches** — temp, browser, GPU shader, Steam, Discord, Spotify and package-manager caches
 - **Stale downloads** — old installers, ISOs and archives sitting in Downloads
+- **Big folders that can be compressed** — games and apps made smaller with Windows' own compression, without deleting anything
 
 Nothing is deleted until you review it. Items go to the **Recycle Bin** by default, and anything too large for the Recycle Bin triggers a Windows warning instead of being silently destroyed.
 
@@ -27,13 +28,15 @@ Nothing is deleted until you review it. Items go to the **Recycle Bin** by defau
 
 **Cleaning up** — nothing is deleted until you review it
 - Caches (browsers, GPU shaders, Steam, Discord, Spotify, package managers, NVIDIA/AMD driver installers)
-- Windows extras: hibernation file, previous Windows installation, upgrade leftovers, crash dumps
-- Large old files, unplayed Steam/Epic/GOG games, duplicate files, leftover app folders, stale downloads
-- Items go to the **Recycle Bin** by default, and **Undo** (Ctrl+Z) puts the last cleanup back
+- Windows extras: hibernation file, old component versions (WinSxS), older System Restore points (your newest is always kept), previous Windows installation, upgrade leftovers, crash dumps
+- **Compress instead of delete:** big game and app folders compressed with Windows' own compression (LZX), with an estimate of the space saved first; already-compressed folders can be put back to normal
+- Large old files, unplayed Steam/Epic/GOG games, duplicate files, leftover app folders, stale downloads, empty folders and broken shortcuts
+- Items go to the **Recycle Bin** by default, and **Undo** (Ctrl+Z) puts the last cleanup back (and uncompresses what was compressed)
 
 **The rest**
 - The same themes as Hangar and the rest of the suite, **Match Hangar** (live), custom theme files, any accent colour
 - Built-in updater backed by GitHub Releases, with SHA-256 verification
+- Optional **low-space warning** (off by default): a small icon next to the clock warns when a drive drops below a limit you pick, and opens Sift on that drive's Changes
 - One window at a time; `--quit` and `--uninstall` for Hangar
 - Single self-contained `Sift.exe` — no installer, no .NET install needed
 

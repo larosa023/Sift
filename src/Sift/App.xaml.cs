@@ -11,6 +11,7 @@ public partial class App : Application
 {
     private SmokeTest? _smoke;
     private SingleInstance? _instance;
+    private TrayHelper? _tray;
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -28,9 +29,11 @@ public partial class App : Application
         if (Has("--quit") || Has("--uninstall"))
         {
             int code = QuitRunning();
+            LowSpace.Stop();
             if (Has("--uninstall"))
             {
                 ExplorerMenu.Remove();
+                LowSpace.SetRunAtLogin(false);
                 try { if (Directory.Exists(AppSettings.Folder)) Directory.Delete(AppSettings.Folder, recursive: true); } catch { /* in use */ }
                 code = 0;
             }
@@ -38,7 +41,24 @@ public partial class App : Application
             return;
         }
 
+        // ---- The low-space warning helper: no window, just an icon in the notification area.
+        if (Has("--tray"))
+        {
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            bool always = Has("--always");
+            if (!always && !AppSettings.Load().LowSpaceWarning)
+            {
+                LowSpace.SetRunAtLogin(false); // turned off since it was set to start with Windows
+                Shutdown(0);
+                return;
+            }
+            _tray = TrayHelper.TryStart(always);
+            if (_tray is null) Shutdown(0); // already running
+            return;
+        }
+
         // ---- A folder from the command line or Explorer's "Analyze with Sift".
+        bool changes = Has("--changes");
         string? path = null;
         if (_smoke is null && !updateTest)
         {
@@ -51,7 +71,7 @@ public partial class App : Application
             _instance = SingleInstance.TryClaim(Has("--updated") ? TimeSpan.FromSeconds(15) : TimeSpan.Zero);
             if (_instance is null)
             {
-                var reply = SingleInstance.Send(path is null ? new SingleInstance.Request("show") : new SingleInstance.Request("scan", path));
+                var reply = SingleInstance.Send(path is null ? new SingleInstance.Request("show") : new SingleInstance.Request(changes ? "changes" : "scan", path));
                 if (reply is not null) { Shutdown(0); return; }
                 // The running copy didn't answer (stuck?): carry on as a second window rather than doing nothing.
             }
@@ -73,7 +93,11 @@ public partial class App : Application
         int ut = Array.IndexOf(args, "--update-test");
         if (ut >= 0 && ut + 1 < args.Length) RunUpdateTest(vm, args[ut + 1]);
         else if (_smoke is not null) _smoke.Run(vm, window);
-        else vm.OnStartup(path);
+        else
+        {
+            vm.OnStartup(path, changes);
+            try { LowSpace.Sync(settings); } catch { /* ignore */ }
+        }
     }
 
     /// <summary>A request from a later launch of Sift.</summary>
@@ -84,6 +108,15 @@ public partial class App : Application
             case "quit":
                 if (vm.Review.IsWorking) return new SingleInstance.Reply(false, "busy");
                 Dispatcher.InvokeAsync(() => { window.Close(); Shutdown(0); });
+                return new SingleInstance.Reply(true);
+
+            case "lowspace-off":
+                vm.SettingsPage.LowSpaceTurnedOffElsewhere();
+                return new SingleInstance.Reply(true);
+
+            case "changes" when req.Path is not null:
+                BringToFront(window);
+                vm.ShowChanges(req.Path);
                 return new SingleInstance.Reply(true);
 
             case "scan" when req.Path is not null:
@@ -127,6 +160,7 @@ public partial class App : Application
     protected override void OnExit(ExitEventArgs e)
     {
         _instance?.Dispose();
+        _tray?.Dispose();
         base.OnExit(e);
     }
 
@@ -334,6 +368,56 @@ internal sealed class SmokeTest
         await Snap("review-undo");
         vm.CurrentPage = Page.Overview;
         vm.Review.ClearCommand.Execute(null);
+
+        // Compress instead of delete: squeeze a folder of text through Review, then Undo.
+        var pack = Path.Combine(fx, "pack");
+        Directory.CreateDirectory(pack);
+        var text = string.Concat(Enumerable.Repeat("Sift compresses folders it can make smaller. ", 40_000));
+        for (int i = 0; i < 8; i++) File.WriteAllText(Path.Combine(pack, $"log{i}.txt"), text + i);
+        var plain = Core.Compression.Measure(pack);
+        long guess = plain.OnDisk - Core.Compression.EstimateCompressed(pack, plain, CancellationToken.None);
+        Write($"     compress estimate: {Format.Bytes(plain.OnDisk)} on disk, about {Format.Bytes(guess)} saved");
+        Check(Core.Compression.Supported(pack) && guess > plain.OnDisk / 2, "compression estimate");
+        vm.Review.Add(new ReviewItem { Path = pack, Title = "pack", Size = guess, Action = Core.Finders.ItemAction.Compress, Source = "Smoke" });
+        Check(vm.Review.ConfirmText.Contains("Compress 1 folder"), $"compress confirmation ({vm.Review.ConfirmText})");
+        vm.Review.ConfirmCommand.Execute(null);
+        for (int i = 0; i < 600 && (vm.Review.IsWorking || !vm.Review.CanUndo); i++) await Task.Delay(100);
+        var packed = Core.Compression.Measure(pack);
+        Write($"     compressed: {Format.Bytes(packed.Logical)} → {Format.Bytes(packed.OnDisk)} on disk · {vm.Review.ResultText}");
+        Check(packed.OnDisk < plain.OnDisk / 2 && packed.Logical == plain.Logical, "folder compressed");
+        Check(File.ReadAllText(Path.Combine(pack, "log3.txt")) == text + 3, "compressed files read back the same");
+        await vm.Review.UndoAsync();
+        var unpacked = Core.Compression.Measure(pack);
+        Write($"     undo compression: {Format.Bytes(unpacked.OnDisk)} on disk · {vm.Review.ResultText}");
+        Check(unpacked.OnDisk >= plain.OnDisk * 9 / 10, "undo put the folder back to normal");
+        vm.Review.ClearCommand.Execute(null);
+
+        // Empty folders and broken shortcuts.
+        Directory.CreateDirectory(Path.Combine(fx, "empty", "nested"));
+        var lnk = Path.Combine(fx, "c", "Old tool.lnk");
+        await Core.FileDeleter.RunSta(() =>
+        {
+            dynamic sh = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell")!)!;
+            dynamic sc = sh.CreateShortcut(lnk);
+            sc.TargetPath = Path.Combine(fx, "gone", "tool.exe");
+            sc.Save();
+            return true;
+        });
+        await ov.ScanAsync(fx);
+        vm.Settings.EmptyFolderMinAgeDays = 0;
+        var tctx = new Core.Finders.FinderContext { Settings = vm.Settings, Scan = ov.Root };
+        var tidy = await new Core.Finders.TidyFinder().FindAsync(tctx, CancellationToken.None);
+        vm.Settings.EmptyFolderMinAgeDays = 30;
+        var mine = tidy.Where(t => t.Path.StartsWith(fx, StringComparison.OrdinalIgnoreCase)).ToList();
+        foreach (var t in mine) Write($"     tidy: {t.Group}: {t.Path} · {t.Detail}");
+        Check(mine.Any(t => t.Group == "Empty folders" && t.Path.Equals(Path.Combine(fx, "empty"), StringComparison.OrdinalIgnoreCase))
+              && !mine.Any(t => t.Path.Equals(Path.Combine(fx, "empty", "nested"), StringComparison.OrdinalIgnoreCase)), "empty folder found (top-most only)");
+        Check(mine.Any(t => t.Group == "Broken shortcuts" && t.Path.Equals(lnk, StringComparison.OrdinalIgnoreCase)), "broken shortcut found");
+        Check(!mine.Any(t => t.Path.Equals(fx, StringComparison.OrdinalIgnoreCase)), "scanned folder itself never offered");
+
+        // Low-space check: everything is below an impossible limit, nothing is below 1 byte.
+        Check(Core.LowSpace.LowDrives(long.MaxValue).Any(d => d.Root.StartsWith(Path.GetPathRoot(Environment.SystemDirectory)!, StringComparison.OrdinalIgnoreCase))
+              && Core.LowSpace.LowDrives(1).Count == 0, "low-space drive check");
 
         try { Directory.Delete(fx, true); } catch { /* ignore */ }
     }

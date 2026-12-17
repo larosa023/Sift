@@ -20,6 +20,13 @@ public sealed class AppSettings
     public bool DuplicatesSkipSystemFolders { get; set; } = true;
     public long LargeOldMinBytes { get; set; } = 500L * 1024 * 1024;
     public int LargeOldDays { get; set; } = 365;
+    /// <summary>Empty folders newer than this are left alone (an app may be about to fill them).</summary>
+    public int EmptyFolderMinAgeDays { get; set; } = 30;
+
+    /// <summary>Optional tray helper that warns when a drive runs low. Off by default.</summary>
+    public bool LowSpaceWarning { get; set; }
+    /// <summary>Warn when a drive has less free space than this.</summary>
+    public int LowSpaceLimitGB { get; set; } = 10;
 
     /// <summary>When false (default) everything goes to the Recycle Bin.</summary>
     public bool PermanentDelete { get; set; }

@@ -27,6 +27,63 @@ public sealed partial class GameFinder : ICleanupFinder
         return games.OrderByDescending(g => g.Size).ToList();
     }, ct);
 
+    /// <summary>Every installed Steam, Epic and GOG game folder, played or not (for compression).</summary>
+    public static List<(string Name, string Dir, string Source)> InstalledGameFolders()
+    {
+        var list = new List<(string Name, string Dir, string Source)>();
+        void Add(string name, string? dir, string source)
+        {
+            if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) return;
+            dir = Path.GetFullPath(dir).TrimEnd('\\');
+            if (list.Any(g => string.Equals(g.Dir, dir, StringComparison.OrdinalIgnoreCase))) return;
+            list.Add((name, dir, source));
+        }
+        foreach (var lib in SteamLibraries())
+        {
+            var apps = Path.Combine(lib, "steamapps");
+            foreach (var acf in FsUtil.SafeFiles(apps, "appmanifest_*.acf"))
+            {
+                try
+                {
+                    var kv = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                    foreach (Match m in VdfPair().Matches(File.ReadAllText(acf)))
+                        kv.TryAdd(m.Groups["k"].Value, m.Groups["v"].Value);
+                    if (!kv.TryGetValue("appid", out var appId) || SteamNonGames.Contains(appId)) continue;
+                    var inst = kv.GetValueOrDefault("installdir");
+                    if (string.IsNullOrEmpty(inst)) continue;
+                    Add(kv.GetValueOrDefault("name") ?? inst, Path.Combine(apps, "common", inst), "Steam");
+                }
+                catch { /* unreadable manifest */ }
+            }
+        }
+        var manifests = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Epic", "EpicGamesLauncher", "Data", "Manifests");
+        foreach (var item in FsUtil.SafeFiles(manifests, "*.item"))
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(File.ReadAllText(item));
+                var r = doc.RootElement;
+                var dir = r.TryGetProperty("InstallLocation", out var il) ? il.GetString() : null;
+                if (string.IsNullOrEmpty(dir)) continue;
+                Add(r.TryGetProperty("DisplayName", out var dn) ? dn.GetString() ?? Path.GetFileName(dir) : Path.GetFileName(dir), dir, "Epic");
+            }
+            catch { /* bad manifest */ }
+        }
+        try
+        {
+            using var hk = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry32);
+            using var games = hk.OpenSubKey(@"SOFTWARE\GOG.com\Games");
+            if (games is not null)
+                foreach (var id in games.GetSubKeyNames())
+                {
+                    using var g = games.OpenSubKey(id);
+                    if (g?.GetValue("path") is string dir) Add(g.GetValue("gameName") as string ?? Path.GetFileName(dir), dir, "GOG");
+                }
+        }
+        catch { /* ignore */ }
+        return list;
+    }
+
     // ------------------------------------------------------------------ Steam
 
     [GeneratedRegex("\"(?<k>[^\"]+)\"\\s+\"(?<v>[^\"]*)\"")]

@@ -190,6 +190,27 @@
                 </StackPanel>
             </Border>
 
+            <!-- Low-space warning -->
+            <Border Style="{StaticResource Card}" Margin="0,14,0,0">
+                <StackPanel>
+                    <TextBlock Style="{StaticResource H2}" Text="Low-space warning"/>
+                    <CheckBox Margin="0,14,0,0" IsChecked="{Binding LowSpaceWarning}">
+                        <StackPanel>
+                            <TextBlock Text="Warn me when a drive is running out of space"/>
+                            <TextBlock Style="{StaticResource Dim}" TextWrapping="Wrap" TextTrimming="None"
+                                       Text="A small Sift icon sits next to the clock, checks every 10 minutes and shows a notification when a drive drops below the limit. Click it to open Sift on that drive's Changes. It starts with Windows while this is on, and uses very little memory."/>
+                        </StackPanel>
+                    </CheckBox>
+                    <DockPanel Style="{StaticResource Row}">
+                        <ComboBox Style="{StaticResource RowCombo}" ItemsSource="{Binding LowSpaceChoices}" SelectedValue="{Binding LowSpaceLimitGB}"/>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="Warn below"/>
+                            <TextBlock Style="{StaticResource Dim}" Text="{Binding LowSpaceStatus}" TextWrapping="Wrap" TextTrimming="None"/>
+                        </StackPanel>
+                    </DockPanel>
+                </StackPanel>
+            </Border>
+
             <!-- Scanning -->
             <Border Style="{StaticResource Card}" Margin="0,14,0,0">
                 <StackPanel>
@@ -251,6 +272,13 @@
                         <StackPanel VerticalAlignment="Center">
                             <TextBlock Text="Leftover app folders"/>
                             <TextBlock Style="{StaticResource Dim}" Text="Only flag folders that haven't changed in at least…"/>
+                        </StackPanel>
+                    </DockPanel>
+                    <DockPanel Style="{StaticResource Row}">
+                        <ComboBox Style="{StaticResource RowCombo}" ItemsSource="{Binding DayChoices}" SelectedValue="{Binding EmptyFolderMinAgeDays}"/>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="Empty folders"/>
+                            <TextBlock Style="{StaticResource Dim}" Text="Only flag folders that have been empty for at least…"/>
                         </StackPanel>
                     </DockPanel>
                     <DockPanel Style="{StaticResource Row}">
